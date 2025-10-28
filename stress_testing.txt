@@ -1,0 +1,30 @@
+Registrerimine testimine 10x:
+avarage number:332 ms
+
+Logis testimine 20x:
+avarage number: 346 ms
+
+Logout testimine 20x:
+avarage number: 9 ms
+
+Muuda parooli testimine 15x:
+avarage number: 692 ms
+
+Nuup profile testimine 25x:
+avarage number: 17 ms
+
+Lisa ülesanne testimine 10x:
+avarage number: 5 ms
+
+Märkima tehtud testimine 10x:
+avarage number: 17 ms
+
+Kustutada ülesanne testimine 10x:
+avarage number: 25 ms
+
+Export json testimine 40x:
+avarage number: 4 ms
+
+Import json testimine 10x:
+avarage number: 14 ms
+
