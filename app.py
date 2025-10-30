@@ -1,27 +1,21 @@
-from flask import Flask, request, jsonify, session, render_template
+from flask import Flask, request, jsonify, session, redirect, url_for, render_template, send_from_directory
 from werkzeug.security import generate_password_hash, check_password_hash
 import sqlite3
 import os
 from datetime import datetime
 import json
-
-# --- DB path helper: учитывает переменную окружения DB_PATH ---
-DB_PATH = os.environ.get('DB_PATH') or os.path.join(os.getcwd(), 'todo.db')
-
-def get_conn():
-    """Tagastab sqlite ühenduse kasutades DB_PATH-i (testides ajutine fail)."""
-    return sqlite3.connect(DB_PATH)
-# ----------------------------------------------------------------
+import time # Lisa see
 
 app = Flask(__name__)
 app.secret_key = 'your-secret-key-here'  # Muuda seda tootmiskeskkonnas
 app.config['UPLOAD_FOLDER'] = os.path.join('static', 'uploads')
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
+DB_PATH = os.environ.get('DB_PATH', 'todo.db')
 
 # Andmebaasi initsialiseerimine
 def init_db():
     """Andmebaasi tabelite loomine"""
-    conn = get_conn()
+    conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     
     # Kasutajate tabel
@@ -81,7 +75,7 @@ def is_logged_in():
 # Kasutaja andmete hankimine
 def get_user_data(user_id):
     """Hankib kasutaja andmed andmebaasist"""
-    conn = get_conn()
+    conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     cursor.execute('SELECT id, username FROM users WHERE id = ?', (user_id,))
     user = cursor.fetchone()
@@ -90,12 +84,10 @@ def get_user_data(user_id):
 
 def log_activity(user_id, todo_id, action, details=None):
     """Salvestab tegevuslogi kirje"""
-    conn = get_conn()
+    conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
-    cursor.execute(
-        'INSERT INTO activity_logs (user_id, todo_id, action, details) VALUES (?, ?, ?, ?)',
-        (user_id, todo_id, action, details)
-    )
+    cursor.execute('INSERT INTO activity_logs (user_id, todo_id, action, details) VALUES (?, ?, ?, ?)',
+                   (user_id, todo_id, action, details))
     conn.commit()
     conn.close()
 
@@ -117,7 +109,7 @@ def register():
     if len(password) < 6:
         return jsonify({'success': False, 'message': 'Parool peab olema vähemalt 6 tähemärki pikk'})
     
-    conn = get_conn()
+    conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     
     try:
@@ -134,7 +126,7 @@ def register():
         
         return jsonify({'success': True, 'message': 'Kasutaja loodud edukalt'})
         
-    except Exception:
+    except Exception as e:
         return jsonify({'success': False, 'message': 'Viga kasutaja loomisel'})
     finally:
         conn.close()
@@ -149,7 +141,7 @@ def login():
     if not username or not password:
         return jsonify({'success': False, 'message': 'Kasutajanimi ja parool on kohustuslikud'})
     
-    conn = get_conn()
+    conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     
     try:
@@ -164,7 +156,7 @@ def login():
         else:
             return jsonify({'success': False, 'message': 'Vale kasutajanimi või parool'})
             
-    except Exception:
+    except Exception as e:
         return jsonify({'success': False, 'message': 'Viga sisselogimisel'})
     finally:
         conn.close()
@@ -194,7 +186,7 @@ def change_password():
     if len(new_password) < 6:
         return jsonify({'success': False, 'message': 'Uus parool peab olema vähemalt 6 tähemärki pikk'})
     
-    conn = get_conn()
+    conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     
     try:
@@ -214,7 +206,7 @@ def change_password():
         
         return jsonify({'success': True, 'message': 'Parool muudetud edukalt'})
         
-    except Exception:
+    except Exception as e:
         return jsonify({'success': False, 'message': 'Viga parooli muutmisel'})
     finally:
         conn.close()
@@ -234,7 +226,7 @@ def get_todos():
         sort_by = 'created_at'
     sort_dir_sql = 'DESC' if sort_dir == 'desc' else 'ASC'
 
-    conn = get_conn()
+    conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     
     try:
@@ -289,7 +281,7 @@ def create_todo():
     if not title:
         return jsonify({'success': False, 'message': 'Pealkiri on kohustuslik'})
     
-    conn = get_conn()
+    conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     
     try:
@@ -303,7 +295,7 @@ def create_todo():
         
         return jsonify({'success': True, 'message': 'Ülesanne loodud edukalt'})
         
-    except Exception:
+    except Exception as e:
         return jsonify({'success': False, 'message': 'Viga ülesande loomisel'})
     finally:
         conn.close()
@@ -316,7 +308,7 @@ def update_todo(todo_id):
     
     data = request.get_json()
     
-    conn = get_conn()
+    conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     
     try:
@@ -368,7 +360,7 @@ def update_todo(todo_id):
         
         return jsonify({'success': True, 'message': 'Ülesanne uuendatud edukalt'})
         
-    except Exception:
+    except Exception as e:
         return jsonify({'success': False, 'message': 'Viga ülesande uuendamisel'})
     finally:
         conn.close()
@@ -379,7 +371,7 @@ def delete_todo(todo_id):
     if not is_logged_in():
         return jsonify({'success': False, 'message': 'Sa pead olema sisse logitud'})
     
-    conn = get_conn()
+    conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     
     try:
@@ -395,7 +387,7 @@ def delete_todo(todo_id):
         
         return jsonify({'success': True, 'message': 'Ülesanne kustutatud edukalt'})
         
-    except Exception:
+    except Exception as e:
         return jsonify({'success': False, 'message': 'Viga ülesande kustutamisel'})
     finally:
         conn.close()
@@ -422,7 +414,7 @@ def bulk_actions():
     ids = data.get('ids') or []
     if action not in ('complete', 'incomplete', 'delete') or not ids:
         return jsonify({'success': False, 'message': 'Vigane päring'})
-    conn = get_conn()
+    conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     try:
         placeholders = ','.join('?' for _ in ids)
@@ -452,7 +444,7 @@ def manage_attachment(todo_id):
     """Faili manuse lisamine või eemaldamine"""
     if not is_logged_in():
         return jsonify({'success': False, 'message': 'Sa pead olema sisse logitud'})
-    conn = get_conn()
+    conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     try:
         cursor.execute('SELECT id, attachment_path FROM todos WHERE id = ? AND user_id = ?', (todo_id, session['user_id']))
@@ -492,7 +484,7 @@ def export_data():
     """Ekspordib kasutaja ülesanded JSON-ina"""
     if not is_logged_in():
         return jsonify({'success': False, 'message': 'Sa pead olema sisse logitud'})
-    conn = get_conn()
+    conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     cursor.execute('''SELECT title, description, priority, due_date, completed, tags FROM todos WHERE user_id = ?''', (session['user_id'],))
     items = []
@@ -517,7 +509,7 @@ def import_data():
     items = data.get('items') or []
     if not isinstance(items, list):
         return jsonify({'success': False, 'message': 'Vale formaat'})
-    conn = get_conn()
+    conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     try:
         for it in items:
@@ -546,7 +538,7 @@ def activity():
     """Tagastab viimased tegevuslogid"""
     if not is_logged_in():
         return jsonify({'success': False, 'message': 'Sa pead olema sisse logitud'})
-    conn = get_conn()
+    conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     cursor.execute('''
         SELECT action, details, created_at, todo_id FROM activity_logs
@@ -567,7 +559,7 @@ def update_profile():
     new_username = (data.get('username') or '').strip()
     if not new_username:
         return jsonify({'success': False, 'message': 'Kasutajanimi on kohustuslik'})
-    conn = get_conn()
+    conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     try:
         cursor.execute('SELECT id FROM users WHERE username = ? AND id != ?', (new_username, session['user_id']))
@@ -587,7 +579,7 @@ def delete_account():
     """Kasutajakonto kustutamine (kustutab ka kasutaja ülesanded)"""
     if not is_logged_in():
         return jsonify({'success': False, 'message': 'Sa pead olema sisse logitud'})
-    conn = get_conn()
+    conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
     try:
         uid = session['user_id']
@@ -602,6 +594,31 @@ def delete_account():
     finally:
         conn.close()
 
+# --- Stress-testimise näidislehed ---
+
+@app.route('/fast')
+def fast_page():
+    """Kiire leht - tagastab kohe vastuse."""
+    return "See leht laadis väga kiiresti!"
+
+@app.route('/medium')
+def medium_page():
+    """Keskmise kiirusega leht - teeb väikese andmebaasi päringu."""
+    conn = sqlite3.connect(DB_PATH)
+    cursor = conn.cursor()
+    cursor.execute('SELECT COUNT(*) FROM users')
+    user_count = cursor.fetchone()[0]
+    conn.close()
+    return f"Meil on kokku {user_count} kasutajat. See leht laadis keskmise kiirusega."
+
+@app.route('/slow')
+def slow_page():
+    """Aeglane leht - simuleerib 2-sekundilist ootamist."""
+    time.sleep(2) # Simuleerime pikka operatsiooni
+    return "See leht laadis aeglaselt (2 sekundit viivitust)."
+
+
 if __name__ == '__main__':
     init_db()
+    # Kasutaja muutis pordi 5001 peale, jätame selle alles
     app.run(debug=True, host='0.0.0.0', port=5001)
